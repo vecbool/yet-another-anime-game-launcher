@@ -11,6 +11,7 @@ import {
   stats,
   resolve,
   writeFile,
+  env as getEnv,
 } from "@utils";
 import { dirname, join } from "path-browserify";
 import { WineDistribution } from "./distro";
@@ -20,6 +21,9 @@ export async function createWine(options: {
   distro: WineDistribution;
 }) {
   const loaderBin = await getCorrectWineBinary();
+  const dockIconRoot = options.distro.attributes.usesCrossOverDockIconMask
+    ? await prepareDockIconRoot(dirname(dirname(loaderBin)))
+    : undefined;
 
   async function cmd(command: string, args: string[]) {
     return await exec("cmd", [command, ...args]);
@@ -83,6 +87,7 @@ export async function createWine(options: {
     return {
       WINEDEBUG: "fixme-all,err-unwind,+timestamp",
       WINEPREFIX: options.prefix,
+      ...(dockIconRoot ? { CX_ROOT: dockIconRoot } : {}),
     };
   }
 
@@ -182,6 +187,32 @@ reg add "HKEY_LOCAL_MACHINE\\SOFTWARE\\NVIDIA Corporation\\Global\\NGXCore" /v F
       ...options.distro.attributes,
     },
   };
+}
+
+async function prepareDockIconRoot(wineRoot: string) {
+  if (await getEnv("CX_ROOT").catch(() => "")) return;
+
+  const maskName = "app-icon-roundrect-mask.png";
+  for (const app of ["CrossOver.app", "CrossOver Preview.app"]) {
+    const mask = join("/Applications", app, "Contents/Resources", maskName);
+    if (!(await stats(mask).catch(() => undefined))?.isFile) continue;
+
+    // winemac looks two levels above CX_ROOT for Resources. Keep CX_ROOT
+    // pointing at the selected Yaagl Wine tree for other consumers.
+    const contents = resolve("dock-icon");
+    const sharedSupport = join(contents, "SharedSupport");
+    const resources = join(contents, "Resources");
+    const root = join(sharedSupport, "Wine");
+    try {
+      await unixExec(["/bin/mkdir", "-p", sharedSupport, resources]);
+      await unixExec(["/bin/ln", "-shf", wineRoot, root]);
+      await unixExec(["/bin/ln", "-shf", mask, join(resources, maskName)]);
+      return root;
+    } catch {
+      // The mask is optional, so launch even if the links could not be made.
+      return;
+    }
+  }
 }
 
 export async function getCorrectWineBinary() {

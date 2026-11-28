@@ -9,6 +9,7 @@ export interface WineDistributionAttributes {
   minimumMacOSVersion: string;
   renderBackend: "dxmt" | "d3dmetal";
   supportsD3d12: boolean;
+  usesCrossOverDockIconMask?: boolean;
   winePath: string; // Path to the wine directory inside the archive
 }
 
@@ -47,6 +48,7 @@ const YAAGL_BUILTIN_WINE: WineDistribution[] = [
       architecture: "x86_64",
       minimumMacOSVersion: "15.0.0",
       renderBackend: "dxmt",
+      usesCrossOverDockIconMask: true,
       winePath: "wine",
     },
   },
